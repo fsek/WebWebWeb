@@ -15,6 +15,12 @@ class EquipmentBookingCreate(BaseSchema):
     description: Annotated[str, StringConstraints(max_length=MAX_EQUIPMENT_BOOKING_DESC)]
 
 
+class EquipmentBookingPayment(BaseSchema):
+    id: int
+    equipment: SimpleEquipmentRead
+    payment: bool
+
+
 class EquipmentBookingRead(BaseSchema):
     id: int
     equipment: SimpleEquipmentRead
