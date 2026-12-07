@@ -62,6 +62,8 @@ PERMISSION_TARGET = Literal[
     "GuildMeeting",
     "Tools",
     "ToolBookings",
+    "Equipment",
+    "EquipmentBookings",
     "Keyvals",
 ]
 
