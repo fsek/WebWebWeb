@@ -30,6 +30,7 @@ def seed_users(db: Session, app: FastAPI):
         last_name="AllaPostersson",
         password="dabdab69",
         telephone_number=PhoneNumber("+46760187158"),
+        stil_id="ba0000ll-s",
     )
     user = UserCreate(
         email="user@fsektionen.se",
@@ -37,6 +38,7 @@ def seed_users(db: Session, app: FastAPI):
         last_name="Userström",
         password="dabdab69",
         telephone_number=PhoneNumber("+46706427444"),
+        stil_id="us0001er-s",
     )
     user2 = UserCreate(
         email="user2@fsektionen.se",
@@ -44,6 +46,7 @@ def seed_users(db: Session, app: FastAPI):
         last_name="Userström2",
         password="dabdab69",
         telephone_number=PhoneNumber("+46760187158"),
+        stil_id="us0002er-s",
     )
     user3 = UserCreate(
         email="user3@fsektionen.se",
@@ -51,6 +54,7 @@ def seed_users(db: Session, app: FastAPI):
         last_name="Userström3",
         password="dabdab69",
         telephone_number=PhoneNumber("+46760187158"),
+        stil_id="us0003er-s",
     )
     user4 = UserCreate(
         email="user4@fsektionen.se",
@@ -58,6 +62,7 @@ def seed_users(db: Session, app: FastAPI):
         last_name="Userström4",
         password="dabdab69",
         telephone_number=PhoneNumber("+46760187158"),
+        stil_id="us0004er-s",
     )
 
     boss_response = client.post("/auth/register", json=boss.model_dump())
