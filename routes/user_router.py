@@ -3,7 +3,8 @@ from pathlib import Path
 from typing import Annotated, Optional
 from fastapi.responses import FileResponse
 from sqlalchemy import ColumnElement, and_, or_, func
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile, status
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, Response, UploadFile, status
+from services.teknologappen.scheduler import request_sync as request_teknologappen_sync
 from database import DB_dependency
 from db_models.user_model import User_DB
 from api_schemas.user_schemas import (
@@ -65,15 +66,26 @@ def get_me(user: Annotated[User_DB, Permission.primitive()]):
 
 
 @user_router.patch("/update/me", response_model=AdminUserRead)
-def update_self(data: UserUpdate, current_user: Annotated[User_DB, Permission.base()], db: DB_dependency):
-    return user_service.update_user(current_user.id, data, db)
+def update_self(
+    data: UserUpdate,
+    current_user: Annotated[User_DB, Permission.base()],
+    db: DB_dependency,
+    background_tasks: BackgroundTasks,
+):
+    user = user_service.update_user(current_user.id, data, db)
+    if "stil_id" in data.model_fields_set and user.posts:
+        background_tasks.add_task(request_teknologappen_sync)
+    return user
 
 
 @user_router.patch(
     "/admin/update/{user_id}", response_model=AdminUserRead, dependencies=[Permission.require("manage", "User")]
 )
-def admin_update_user(data: UserUpdate, user_id: int, db: DB_dependency):
-    return user_service.update_user(user_id, data, db)
+def admin_update_user(data: UserUpdate, user_id: int, db: DB_dependency, background_tasks: BackgroundTasks):
+    user = user_service.update_user(user_id, data, db)
+    if "stil_id" in data.model_fields_set and user.posts:
+        background_tasks.add_task(request_teknologappen_sync)
+    return user
 
 
 @user_router.patch(
@@ -98,12 +110,13 @@ def update_multiple_users_status(data: list[UpdateUserMemberMultiple], db: DB_de
     response_model=AdminUserRead,
     dependencies=[Permission.require("manage", "UserPost")],
 )
-def update_user_posts(user_id: int, data: UpdateUserPosts, db: DB_dependency):
+def update_user_posts(user_id: int, data: UpdateUserPosts, db: DB_dependency, background_tasks: BackgroundTasks):
     user = db.query(User_DB).filter(User_DB.id == user_id).one_or_none()
     if not user:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail="User not found")
 
     updated_user = user_service.update_user_posts(user, data, db)
+    background_tasks.add_task(request_teknologappen_sync)
     return updated_user
 
 

@@ -2,7 +2,8 @@ import os
 from pathlib import Path
 import re
 from typing import get_args
-from fastapi import APIRouter, Depends, File, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Response, UploadFile
+from services.teknologappen.scheduler import request_sync as request_teknologappen_sync
 from fastapi.responses import FileResponse
 from database import DB_dependency
 from db_models.council_model import Council_DB
@@ -62,12 +63,14 @@ def create_post(data: PostCreate, db: DB_dependency):
 @post_router.delete(
     "/{post_id}", dependencies=[Permission.require("manage", "Post")], status_code=status.HTTP_204_NO_CONTENT
 )
-def delete_post(post_id: int, db: DB_dependency):
+def delete_post(post_id: int, db: DB_dependency, background_tasks: BackgroundTasks):
     post = db.query(Post_DB).filter_by(id=post_id).one_or_none()
     if post is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND)
     db.delete(post)
     db.commit()
+    # Removes the post's members from its Teknologappen group
+    background_tasks.add_task(request_teknologappen_sync)
     return
 
 

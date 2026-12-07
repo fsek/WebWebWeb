@@ -10,6 +10,8 @@ from user.permission import Permission
 import os
 from fastapi.openapi.utils import get_openapi
 import redis.asyncio as redis
+import asyncio
+from services.teknologappen.scheduler import sync_loop as teknologappen_sync_loop
 
 
 def generate_unique_id(route: APIRoute):
@@ -36,8 +38,14 @@ async def lifespan(app: FastAPI):
     elif os.getenv("ENVIRONMENT") == "testing":
         init_db()
 
+    teknologappen_task = None
+    if os.getenv("ENVIRONMENT") != "testing":
+        teknologappen_task = asyncio.create_task(teknologappen_sync_loop())
+
     yield
     # after yield comes shutdown logic
+    if teknologappen_task is not None:
+        teknologappen_task.cancel()
     if os.getenv("ENVIRONMENT") != "testing":
         if database.redis_client:
             await database.redis_client.close()

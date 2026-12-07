@@ -75,6 +75,7 @@ def admin_post(db_session, admin_council):
         Permission_DB(action="view", target="User"),
         Permission_DB(action="manage", target="Event"),
         Permission_DB(action="manage", target="Post"),
+        Permission_DB(action="manage", target="Teknologappen"),
         Permission_DB(action="manage", target="News"),
         Permission_DB(action="manage", target="Song"),
         Permission_DB(action="manage", target="Gallery"),

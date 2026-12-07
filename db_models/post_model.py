@@ -45,6 +45,9 @@ class Post_DB(BaseModel_DB):
     elected_user_recommended_limit: Mapped[int] = mapped_column(default=0)
     elected_user_max_limit: Mapped[int] = mapped_column(default=0)
 
+    # Id of the post's group in Teknologappen, set by the Teknologappen sync
+    teknologappen_group_id: Mapped[Optional[str]] = mapped_column(String(64), unique=True, default=None, init=False)
+
     post_permissions: Mapped[list["PostPermission_DB"]] = relationship(
         back_populates="post", cascade="all, delete-orphan", init=False
     )

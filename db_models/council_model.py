@@ -38,4 +38,5 @@ class Council_DB(BaseModel_DB):
 
     description_en: Mapped[Optional[str]] = mapped_column(String(MAX_COUNCIL_DESC))
 
-    pass
+    # Id of the council's group in Teknologappen, set by the Teknologappen sync
+    teknologappen_group_id: Mapped[Optional[str]] = mapped_column(String(64), unique=True, default=None, init=False)

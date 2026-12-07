@@ -196,6 +196,7 @@ def seed_permissions(db: Session, posts: list[Post_DB]):
         Permission(action="view", target="User", posts=["Buggmästare"]),
         Permission(action="manage", target="Event", posts=["Lallare"]),
         Permission(action="manage", target="Post", posts=["Buggmästare"]),
+        Permission(action="manage", target="Teknologappen", posts=["Buggmästare"]),
         Permission(action="manage", target="News", posts=["Lallare"]),
         Permission(action="manage", target="Song", posts=["Buggmästare"]),
         Permission(action="manage", target="Gallery", posts=["Buggmästare"]),
