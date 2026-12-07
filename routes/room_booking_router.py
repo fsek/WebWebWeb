@@ -183,11 +183,22 @@ def update_room_booking(
     if overlapping_booking:
         raise HTTPException(400, "The booking clashes with another booking")
 
+    time_changed = new_start != booking.start_time or new_end != booking.end_time
+
     for var, value in vars(data).items():
         setattr(booking, var, value) if value else None
 
+    # A moved cafe booking needs to be re-approved by the cafe
+    needs_reconfirm = booking.room == "Hilbert Cafe" and time_changed
+    if needs_reconfirm:
+        booking.confirmed = False
+
     db.commit()
     db.refresh(booking)
+
+    if needs_reconfirm:
+        cafe_mailer.cafe_mailer(booking)
+
     return booking
 
 
@@ -202,6 +213,9 @@ def confirm_room_booking(
     booking = db.query(RoomBooking_DB).filter(RoomBooking_DB.id == booking_id).one_or_none()
     if booking is None:
         raise HTTPException(404, "Room booking not found")
+
+    if booking.room != "Hilbert Cafe":
+        raise HTTPException(400, "Only Hilbert Cafe bookings can be confirmed")
 
     booking.confirmed = True
     db.commit()
