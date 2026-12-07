@@ -11,6 +11,7 @@ import os
 from fastapi.openapi.utils import get_openapi
 import redis.asyncio as redis
 import asyncio
+import contextlib
 from services.teknologappen.scheduler import sync_loop as teknologappen_sync_loop
 
 
@@ -45,7 +46,10 @@ async def lifespan(app: FastAPI):
     yield
     # after yield comes shutdown logic
     if teknologappen_task is not None:
+        # Wait for the cancel to land so the sync lock is released before redis is closed
         teknologappen_task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await teknologappen_task
     if os.getenv("ENVIRONMENT") != "testing":
         if database.redis_client:
             await database.redis_client.close()

@@ -6,7 +6,10 @@ groups are created when needed and linked by id on Council_DB / Post_DB, so late
 renames here don't break the link.
 
 Only memberships recorded in TeknologappenSyncedMember_DB are ever removed, so
-members added by hand in Teknologappen are left alone. Per post group:
+members added by hand in Teknologappen are left alone, unless they also hold the
+post here. Such a member is claimed: from then on the membership counts as ours,
+and it is removed when they no longer hold the post, even though it was first
+added by hand. Per post group:
 
 - desired: current holders with a stil-id, as `lund-university:<stil_id>`
 - actual:  the group's direct members in Teknologappen
@@ -308,11 +311,16 @@ class TeknologappenSync:
                 self._warn(f"Could not add {member_id} to {group['path']}: {e}")
 
         for member_id in sorted((desired & actual) - ours):
-            self._act(
-                f"Claiming {member_id} in {group['path']}",
-                lambda member_id=member_id: self._record(group["id"], member_id),
-            )
-            self.summary.claimed += 1
+            try:
+                self._act(
+                    f"Claiming {member_id} in {group['path']}",
+                    lambda member_id=member_id: self._record(group["id"], member_id),
+                )
+                self.summary.claimed += 1
+            except Exception as e:
+                self.db.rollback()
+                self.summary.failures += 1
+                self._warn(f"Could not claim {member_id} in {group['path']}: {e}")
 
         for member_id in sorted(ours - desired):
             try:

@@ -1,5 +1,6 @@
 from typing import Annotated
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, BackgroundTasks, HTTPException, status
+from services.teknologappen.scheduler import request_sync as request_teknologappen_sync
 from api_schemas.council_schema import CouncilCreate, CouncilRead, CouncilUpdate
 from db_models.council_model import Council_DB
 from user.permission import Permission
@@ -60,8 +61,9 @@ def update_council(council_id: int, data: CouncilUpdate, db: DB_dependency):
 @council_router.delete(
     "/{council_id}", response_model=CouncilRead, dependencies=[Permission.require("super", "Council")]
 )
-def delete_council(council_id: int, db: DB_dependency):
+def delete_council(council_id: int, db: DB_dependency, background_tasks: BackgroundTasks):
     council = db.query(Council_DB).filter_by(id=council_id).one_or_none()
     db.delete(council)
     db.commit()
+    background_tasks.add_task(request_teknologappen_sync)
     return council

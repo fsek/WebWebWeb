@@ -8,7 +8,9 @@ class TeknologappenSyncedMember_DB(BaseModel_DB):
     """
     A membership in a Teknologappen group that our post sync created (or claimed).
     The sync only ever removes members recorded here, so members added by hand in
-    Teknologappen are left alone.
+    Teknologappen are left alone. The exception is a hand-added member who also
+    holds the post here: the sync claims them, so they are recorded here and removed
+    when they leave the post, even though they were first added by hand.
 
     Deliberately not foreign keys to users or posts: a row must outlive the user,
     their stil-id or the post, so we can still take the membership back out.
