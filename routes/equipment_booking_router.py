@@ -80,16 +80,18 @@ def equipment_booking_payment(booking_id: int, db: DB_dependency, has_payed: boo
         raise HTTPException(404, "Equipment booking not found")
     booking.payed = has_payed
 
+
 @equipment_booking_router.get(
-        "/get_booking/{booking_id}"
-        response_model=EquipmentBookingPayment,
-        dependencies=[Permission.require("view", "EquipmentBookings")],
+    "/get_booking/{booking_id}",
+    response_model=EquipmentBookingPayment,
+    dependencies=[Permission.require("view", "EquipmentBookings")],
 )
 def equipment_booking_payment_has_payed(booking_id: int, db: DB_dependency):
     booking = db.query(EquipmentBooking_DB).filter(EquipmentBooking_DB.id == booking_id).one_or_none()
     if booking is None:
         raise HTTPException(404, "Equipment booking not found")
-    return(booking.payed)
+    return booking.payed
+
 
 @equipment_booking_router.get(
     "/get_booking/{booking_id}",
