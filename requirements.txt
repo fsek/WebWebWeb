@@ -39,7 +39,7 @@ mako==1.4.3
 markupsafe==3.0.4
 numpy==2.4.6
 oauthlib==4.0.1
-opentelemetry-api==1.45.1
+opentelemetry-api==1.45.2
 ortools==9.15.6755
 packaging==26.3
 pandas==3.0.6
