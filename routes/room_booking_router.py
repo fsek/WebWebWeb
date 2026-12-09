@@ -13,6 +13,7 @@ from db_models.user_model import User_DB
 from db_models.room_booking_model import RoomBooking_DB
 from helpers.types import ROOMS
 from services.room_booking_service import create_new_room_booking
+from mailer import cafe_mailer
 from helpers.constants import MAX_RECURSION_TIME, MAX_RECURSION_STEPS
 from datetime import timezone
 from zoneinfo import ZoneInfo
@@ -76,6 +77,11 @@ def create_room_booking(
             index += 1
 
     db.add_all(booking_list)
+    db.flush()
+
+    if room_booking.room == "Hilbert Cafe":
+        cafe_mailer.cafe_mailer(room_booking, booking_list)
+
     db.commit()
 
     return booking_list
@@ -177,9 +183,41 @@ def update_room_booking(
     if overlapping_booking:
         raise HTTPException(400, "The booking clashes with another booking")
 
+    time_changed = new_start != booking.start_time or new_end != booking.end_time
+
     for var, value in vars(data).items():
         setattr(booking, var, value) if value else None
 
+    # A moved cafe booking needs to be re-approved by the cafe
+    needs_reconfirm = booking.room == "Hilbert Cafe" and time_changed
+    if needs_reconfirm:
+        booking.confirmed = False
+
+    db.commit()
+    db.refresh(booking)
+
+    if needs_reconfirm:
+        cafe_mailer.cafe_mailer(booking)
+
+    return booking
+
+
+# For now this is hardcoded to cafe, so the permission is also hardcoded to cafe.
+@room_router.patch(
+    "/confirm/{booking_id}", response_model=RoomBookingRead, dependencies=[Permission.require("manage", "Cafe")]
+)
+def confirm_room_booking(
+    booking_id: int,
+    db: DB_dependency,
+):
+    booking = db.query(RoomBooking_DB).filter(RoomBooking_DB.id == booking_id).one_or_none()
+    if booking is None:
+        raise HTTPException(404, "Room booking not found")
+
+    if booking.room != "Hilbert Cafe":
+        raise HTTPException(400, "Only Hilbert Cafe bookings can be confirmed")
+
+    booking.confirmed = True
     db.commit()
     db.refresh(booking)
     return booking
