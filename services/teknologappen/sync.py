@@ -1,9 +1,17 @@
 """
-Mirrors who holds each post into Teknologappen groups.
+Pushes who holds each post to Teknologappen groups. It is one-way: our database is the
+source of truth, and Teknologappen is only read to work out what to change.
 
 Each post gets a group at `<root>.<council_slug>.<post_slug>`. The council and post
-groups are created when needed and linked by id on Council_DB / Post_DB, so later
-renames here don't break the link.
+groups are created when needed and linked by id on Council_DB / Post_DB. Every run pushes
+the current names and descriptions to the linked groups, and moves a group when its slug
+or the post's council has changed. When a path is taken, `<slug>_2`, `<slug>_3`, ... is used.
+
+If a linked group is gone from Teknologappen (someone hid it), the link is dropped and a
+new group is created. The hidden group keeps its path, so the new one usually gets a suffix.
+
+Posts with hide_in_teknologappen get no group, and the members we added to their
+existing group are removed.
 
 Only memberships recorded in TeknologappenSyncedMember_DB are ever removed, so
 members added by hand in Teknologappen are left alone, unless they also hold the
@@ -16,10 +24,11 @@ added by hand. Per post group:
 - ours:    our recorded rows for the group
 
 add (desired - actual), claim (desired & actual - ours), remove (ours - desired).
-Rows for groups no post links to anymore (e.g. the post was deleted) are removed too.
+Rows for groups no synced post uses anymore (the post was deleted or hidden) are removed too.
 """
 
 import logging
+import re
 import unicodedata
 import uuid
 from dataclasses import dataclass, field
@@ -31,6 +40,7 @@ from db_models.council_model import Council_DB
 from db_models.post_model import Post_DB
 from db_models.teknologappen_synced_member_model import TeknologappenSyncedMember_DB
 from services.teknologappen.client import (
+    GROUP_EXISTS,
     TeknologappenClient,
     TeknologappenError,
     TeknologappenGroup,
@@ -40,6 +50,9 @@ from services.teknologappen.client import (
 logger = logging.getLogger("teknologappen")
 
 LU_PREFIX = "lund-university:"
+
+# How many `<slug>_<n>` paths to try before giving up
+MAX_PATH_SUFFIX = 50
 
 SyncMode = Literal["dry-run", "on"]
 
@@ -52,6 +65,7 @@ class SkipError(Exception):
 class SyncSummary:
     dry_run: bool
     created_groups: int = 0
+    updated_groups: int = 0
     linked: int = 0
     added: int = 0
     claimed: int = 0
@@ -76,6 +90,20 @@ def _parent_path(path: str) -> str:
     return path.rsplit(".", 1)[0]
 
 
+def _slug_matches(path: str, slug: str) -> bool:
+    """Whether the path ends in `slug` or `slug_<n>`"""
+    segment = path.rsplit(".", 1)[-1]
+    return segment == slug or re.fullmatch(rf"{re.escape(slug)}_\d+", segment) is not None
+
+
+def _texts(sv: str, en: str) -> dict[str, str]:
+    return {"sv": sv, "en": en or sv}
+
+
+def _same_texts(actual: dict[str, str], desired: dict[str, str]) -> bool:
+    return all(actual.get(lang) == text for lang, text in desired.items())
+
+
 class TeknologappenSync:
     def __init__(self, db: Session, client: TeknologappenClient, root_path: str, mode: SyncMode):
         self.db = db
@@ -96,6 +124,10 @@ class TeknologappenSync:
         # Links made during this run. Needed in dry runs, where nothing is written to the database
         self.council_links: dict[int, str] = {}
         self.post_links: dict[int, str] = {}
+        # Council groups already resolved and updated during this run
+        self.council_groups: dict[int, TeknologappenGroup] = {}
+        # Paths Teknologappen said are taken, by groups hidden from us
+        self.hidden_paths: set[str] = set()
 
     # ---- helpers ----
 
@@ -121,7 +153,7 @@ class TeknologappenSync:
 
     def _is_admin(self, group: TeknologappenGroup) -> bool:
         return (
-            self.me_id in group.get("admin_ids", [])
+            self.me_id in (group.get("admin_ids") or [])
             or group["id"] in self.my_admin_group_ids
             or group["id"] in self.pretend_admin_ids
         )
@@ -145,28 +177,100 @@ class TeknologappenSync:
         else:
             self.my_admin_group_ids.add(group["id"])
 
-    def _create_child_group(self, parent: TeknologappenGroup, slug: str, name_sv: str, name_en: str, desc_sv: str, desc_en: str) -> TeknologappenGroup:
+    def _move_in_cache(self, group: TeknologappenGroup, new_path: str):
+        """Moves the group and everything under it, like Teknologappen does"""
+        old_path = group["path"]
+        moved = [g for g in self.groups if g["path"] == old_path or g["path"].startswith(old_path + ".")]
+        for g in moved:
+            del self.by_path[g["path"]]
+        for g in moved:
+            g["path"] = new_path + g["path"][len(old_path) :]
+            self.by_path[g["path"]] = g
+
+    def _put_at_free_path(
+        self, group_id: str, body: TeknologappenPutGroup, parent: TeknologappenGroup, slug: str, verb: str
+    ) -> str:
+        """PUTs the group at the first free `<slug>` / `<slug>_<n>` under the parent and returns that path.
+        Groups hidden in Teknologappen are not in the tree, so a path can still turn out to be taken"""
+        for n in range(1, MAX_PATH_SUFFIX + 1):
+            path = f"{parent['path']}.{slug}" if n == 1 else f"{parent['path']}.{slug}_{n}"
+            if path in self.by_path or path in self.hidden_paths:
+                continue
+            try:
+                self._act(f"{verb} {path}", lambda path=path: self.client.put_group(group_id, {**body, "path": path}))
+                return path
+            except TeknologappenError as e:
+                if e.api_message != GROUP_EXISTS:
+                    raise
+                self._log(f"{path} is taken by a hidden group, trying the next path")
+                self.hidden_paths.add(path)
+        raise SkipError(f"found no free path for {slug} under {parent['path']}")
+
+    def _create_child_group(
+        self, parent: TeknologappenGroup, slug: str, name: dict[str, str], description: dict[str, str]
+    ) -> TeknologappenGroup:
+        """Teknologappen makes the creator admin of the new group"""
         self._ensure_admin(parent)
-        path = f"{parent['path']}.{slug}"
         group_id = str(uuid.uuid4())
         body: TeknologappenPutGroup = {
-            "path": path,
-            "name": {"sv": name_sv, "en": name_en or name_sv},
-            "description": {"sv": desc_sv, "en": desc_en or desc_sv},
-            "limit_membership_visibility": parent["limit_membership_visibility"],
+            "path": "",
+            "name": name,
+            "description": description,
             "propagate_member_visibility_access": parent["propagate_member_visibility_access"],
+            # Membership is decided by who holds the post, nobody should join on their own
+            "parent_members_can_join": False,
             "logo_id": parent["logo_id"],
         }
-        self._act(f"Creating group {path}", lambda: self.client.put_group(group_id, body))
+        path = self._put_at_free_path(group_id, body, parent, slug, "Creating group")
         self.summary.created_groups += 1
 
-        group: TeknologappenGroup = {**body, "id": group_id, "deleted": False, "logo_url": "", "admin_ids": [self.me_id]}
+        group: TeknologappenGroup = {
+            **body,
+            "path": path,
+            "id": group_id,
+            "deleted": False,
+            "logo_url": "",
+            "admin_ids": [self.me_id],
+        }
         self._add_group(group)
         self.new_group_ids.add(group_id)
         return group
 
-    def _column_values(self, column) -> set[str]:
-        return {value for (value,) in self.db.query(column).distinct() if value}
+    def _update_group(
+        self,
+        group: TeknologappenGroup,
+        parent: TeknologappenGroup,
+        slug: str,
+        name: dict[str, str],
+        description: dict[str, str],
+    ):
+        """Pushes our name and description, and moves the group if its slug or parent changed"""
+        move = _parent_path(group["path"]) != parent["path"] or not _slug_matches(group["path"], slug)
+        if not move and _same_texts(group["name"], name) and _same_texts(group["description"], description):
+            return
+
+        self._ensure_admin(group)
+        body: TeknologappenPutGroup = {
+            "path": group["path"],
+            "name": name,
+            "description": description,
+            "propagate_member_visibility_access": group["propagate_member_visibility_access"],
+            "parent_members_can_join": group["parent_members_can_join"],
+            "logo_id": group["logo_id"],
+        }
+        if move:
+            # Moving also needs adminship in the new parent
+            self._ensure_admin(parent)
+            new_path = self._put_at_free_path(group["id"], body, parent, slug, f"Moving {group['path']} to")
+            self._move_in_cache(group, new_path)
+        else:
+            self._act(f"Updating name and description of {group['path']}", lambda: self.client.put_group(group["id"], body))
+        group["name"] = name
+        group["description"] = description
+        self.summary.updated_groups += 1
+
+    def _column_values(self, column, *filters) -> set[str]:
+        return {value for (value,) in self.db.query(column).filter(*filters).distinct() if value}
 
     def _linked_ids(self) -> set[str]:
         return (
@@ -176,82 +280,84 @@ class TeknologappenSync:
             | set(self.council_links.values())
         )
 
-    def _find_or_create(
+    def _forget_group(self, group_id: str):
+        self.db.query(TeknologappenSyncedMember_DB).filter_by(group_id=group_id).delete()
+        self.db.commit()
+
+    def _resolve(
         self,
-        kind: str,
+        label: str,
         linked_id: str | None,
         parent: TeknologappenGroup,
-        name_sv: str,
-        name_en: str,
-        desc_sv: str,
-        desc_en: str,
-        link: Callable[[str], None],
+        name: dict[str, str],
+        description: dict[str, str],
+        set_link: Callable[[str | None], None],
     ) -> TeknologappenGroup:
-        """A linked group is kept. Otherwise one at the expected path is linked, or a new one created"""
+        """Updates the linked group. Without one, links the group at the expected path or creates one"""
+        slug = to_slug(name["sv"])
+        if not slug:
+            raise SkipError(f"{label}: the name gives an empty group path")
+
         if linked_id:
             group = self.by_id.get(linked_id)
-            if group is None or group["deleted"]:
-                raise SkipError(f"{kind} {name_sv}: linked group {linked_id} no longer exists in Teknologappen")
-            return group
+            if group is not None and not group["deleted"]:
+                self._update_group(group, parent, slug, name, description)
+                return group
 
-        slug = to_slug(name_sv)
-        if not slug:
-            raise SkipError(f"{kind} {name_sv}: the name gives an empty group path")
-        path = f"{parent['path']}.{slug}"
+            def unlink(linked_id: str = linked_id):
+                self._forget_group(linked_id)
+                set_link(None)
 
-        existing = self.by_path.get(path)
-        if existing is not None:
-            if existing["deleted"]:
-                raise SkipError(f"{kind} {name_sv}: {path} belongs to a hidden group")
-            if existing["id"] in self._linked_ids():
-                raise SkipError(f"{kind} {name_sv}: {path} is already linked to something else")
+            # The tree leaves out hidden groups, so this is what a group hidden in the app looks like
+            self._act(f"{label}: its group {linked_id} is gone from Teknologappen, replacing it", unlink)
+
+        existing = self.by_path.get(f"{parent['path']}.{slug}")
+        if existing is not None and not existing["deleted"] and existing["id"] not in self._linked_ids():
             group = existing
+            self._update_group(group, parent, slug, name, description)
         else:
-            group = self._create_child_group(parent, slug, name_sv, name_en, desc_sv, desc_en)
+            group = self._create_child_group(parent, slug, name, description)
 
-        self._act(f"Linking {kind} {name_sv} to {group['path']}", lambda: link(group["id"]))
+        self._act(f"Linking {label} to {group['path']}", lambda: set_link(group["id"]))
         self.summary.linked += 1
         return group
 
     # ---- councils & posts ----
 
     def _council_group(self, council: Council_DB, root: TeknologappenGroup) -> TeknologappenGroup:
-        linked = council.teknologappen_group_id or self.council_links.get(council.id)
+        if council.id in self.council_groups:
+            return self.council_groups[council.id]
 
-        def link(group_id: str):
+        def set_link(group_id: str | None):
             council.teknologappen_group_id = group_id
             self.db.commit()
 
-        group = self._find_or_create(
-            "council",
-            linked,
+        group = self._resolve(
+            f"council {council.name_sv}",
+            self.council_links.get(council.id) or council.teknologappen_group_id,
             root,
-            council.name_sv,
-            council.name_en,
-            council.description_sv or "",
-            council.description_en or "",
-            link,
+            _texts(council.name_sv, council.name_en),
+            _texts(council.description_sv or "", council.description_en or ""),
+            set_link,
         )
         self.council_links[council.id] = group["id"]
+        self.council_groups[council.id] = group
         return group
 
     def _post_group(self, post: Post_DB, root: TeknologappenGroup) -> TeknologappenGroup:
-        linked = post.teknologappen_group_id or self.post_links.get(post.id)
-        parent = root if linked else self._council_group(post.council, root)
+        parent = self._council_group(post.council, root)
 
-        def link(group_id: str):
+        def set_link(group_id: str | None):
             post.teknologappen_group_id = group_id
             self.db.commit()
 
-        group = self._find_or_create(
-            "post",
-            linked,
+        group = self._resolve(
+            f"post {post.name_sv}",
+            self.post_links.get(post.id) or post.teknologappen_group_id,
             parent,
-            post.name_sv,
-            post.name_en,
-            post.description_sv,
-            post.description_en,
-            link,
+            _texts(post.name_sv, post.name_en),
+            _texts(post.description_sv, post.description_en),
+            set_link,
         )
         self.post_links[post.id] = group["id"]
         return group
@@ -331,6 +437,10 @@ class TeknologappenSync:
                 self._warn(f"Could not remove {member_id} from {group['path']}: {e}")
 
     def _sync_post(self, post: Post_DB, root: TeknologappenGroup):
+        # Its group, if any, counts as orphaned, so _cleanup_orphans removes our members from it
+        if post.hide_in_teknologappen:
+            return
+
         desired: set[str] = set()
         for user in post.users:
             if user is None:
@@ -348,8 +458,10 @@ class TeknologappenSync:
         self._sync_members(group, desired)
 
     def _cleanup_orphans(self):
-        """Removes our members from groups no post links to anymore, e.g. after the post was deleted"""
-        post_group_ids = self._column_values(Post_DB.teknologappen_group_id) | set(self.post_links.values())
+        """Removes our members from groups no synced post uses anymore, e.g. after the post was deleted or hidden"""
+        post_group_ids = self._column_values(
+            Post_DB.teknologappen_group_id, Post_DB.hide_in_teknologappen.is_(False)
+        ) | set(self.post_links.values())
         orphan_ids = self._column_values(TeknologappenSyncedMember_DB.group_id) - post_group_ids
 
         for group_id in sorted(orphan_ids):
@@ -357,11 +469,10 @@ class TeknologappenSync:
             members = sorted(self._recorded(group_id))
             if group is None or group["deleted"]:
 
-                def forget(group_id: str = group_id):
-                    self.db.query(TeknologappenSyncedMember_DB).filter_by(group_id=group_id).delete()
-                    self.db.commit()
-
-                self._act(f"Forgetting {len(members)} members of group {group_id}, which no longer exists", forget)
+                self._act(
+                    f"Forgetting {len(members)} members of group {group_id}, which no longer exists",
+                    lambda group_id=group_id: self._forget_group(group_id),
+                )
                 continue
 
             try:
@@ -378,13 +489,16 @@ class TeknologappenSync:
     def run(self) -> SyncSummary:
         me = self.client.get_me()
         self.me_id = me["id"]
-        self.my_admin_group_ids = set(me.get("admin_group_ids", []))
+        self.my_admin_group_ids = set(me["admin_group_ids"])
         for group in self.client.get_group_tree():
             self._add_group(group)
 
         root = self.by_path.get(self.root_path)
         if root is None or root["deleted"]:
-            raise SkipError(f"root group {self.root_path} does not exist in Teknologappen")
+            raise SkipError(
+                f"root group {self.root_path} is not in Teknologappen's group tree. It must exist, and the "
+                "API key's user must be a member of some group under the same top group to see it"
+            )
 
         posts = self.db.query(Post_DB).order_by(Post_DB.id).all()
         for post in posts:
@@ -399,7 +513,7 @@ class TeknologappenSync:
 
         s = self.summary
         self._log(
-            f"Done: {s.created_groups} groups created, {s.linked} linked, {s.added} members added, "
+            f"Done: {s.created_groups} groups created, {s.updated_groups} updated, {s.linked} linked, {s.added} members added, "
             f"{s.claimed} claimed, {s.removed} removed, {s.failures} failures"
         )
         return s

@@ -1,5 +1,5 @@
 from typing import TYPE_CHECKING, Callable, Optional
-from sqlalchemy import ForeignKey, String
+from sqlalchemy import ForeignKey, String, false
 
 from db_models.election_post_model import ElectionPost_DB
 from helpers.constants import MAX_POST_DESC, MAX_POST_NAME
@@ -47,6 +47,9 @@ class Post_DB(BaseModel_DB):
 
     # Id of the post's group in Teknologappen, set by the Teknologappen sync
     teknologappen_group_id: Mapped[Optional[str]] = mapped_column(String(64), unique=True, default=None, init=False)
+
+    # Keeps the post out of the Teknologappen sync, which then removes the members it added to the post's group
+    hide_in_teknologappen: Mapped[bool] = mapped_column(default=False, server_default=false())
 
     post_permissions: Mapped[list["PostPermission_DB"]] = relationship(
         back_populates="post", cascade="all, delete-orphan", init=False

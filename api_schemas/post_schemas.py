@@ -22,6 +22,7 @@ class PostRead(BaseSchema):
     elected_by: ELECTION_ELECTORS | None
     elected_user_recommended_limit: int
     elected_user_max_limit: int
+    hide_in_teknologappen: bool
 
 
 class PostUpdate(BaseSchema):
@@ -36,6 +37,7 @@ class PostUpdate(BaseSchema):
     elected_by: ELECTION_ELECTORS | None = None
     elected_user_recommended_limit: int | None = None
     elected_user_max_limit: int | None = None
+    hide_in_teknologappen: bool | None = None
 
 
 class PostCreate(BaseSchema):
@@ -49,6 +51,7 @@ class PostCreate(BaseSchema):
     elected_by: ELECTION_ELECTORS
     elected_user_recommended_limit: int
     elected_user_max_limit: int
+    hide_in_teknologappen: bool = False
 
 
 class PostDoorAccessRead(BaseSchema):

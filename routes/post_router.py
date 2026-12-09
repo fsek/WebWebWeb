@@ -54,6 +54,7 @@ def create_post(data: PostCreate, db: DB_dependency):
         elected_by=data.elected_by,
         elected_user_recommended_limit=data.elected_user_recommended_limit,
         elected_user_max_limit=data.elected_user_max_limit,
+        hide_in_teknologappen=data.hide_in_teknologappen,
     )
     db.add(post)
     db.commit()
@@ -75,7 +76,7 @@ def delete_post(post_id: int, db: DB_dependency, background_tasks: BackgroundTas
 
 
 @post_router.patch("/{post_id}", dependencies=[Permission.require("manage", "Post")], response_model=PostRead)
-def update_post(post_id: int, updated_post: PostUpdate, db: DB_dependency):
+def update_post(post_id: int, updated_post: PostUpdate, db: DB_dependency, background_tasks: BackgroundTasks):
     post = db.query(Post_DB).filter_by(id=post_id).one_or_none()
     if post is None:
         raise HTTPException(404, "Post not found")
@@ -104,9 +105,13 @@ def update_post(post_id: int, updated_post: PostUpdate, db: DB_dependency):
             raise HTTPException(status.HTTP_404_NOT_FOUND)
 
     for var, value in vars(updated_post).items():
-        if var == "doors" or value is None:
+        if var in ("doors", "hide_in_teknologappen") or value is None:
             continue
         setattr(post, var, value) if value else None
+
+    # Set separately, since the loop above skips False
+    if updated_post.hide_in_teknologappen is not None:
+        post.hide_in_teknologappen = updated_post.hide_in_teknologappen
 
     if updated_post.doors is not None:
         # a) delete existing links
@@ -118,6 +123,8 @@ def update_post(post_id: int, updated_post: PostUpdate, db: DB_dependency):
 
     db.commit()
     db.refresh(post)
+    # Pushes a new name, description, council or hidden flag to Teknologappen
+    background_tasks.add_task(request_teknologappen_sync)
     return post
 
 

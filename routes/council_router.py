@@ -44,7 +44,7 @@ def get_council(current_user: Annotated[User_DB, Permission.member()], council_i
 @council_router.patch(
     "/update_council/{council_id}", response_model=CouncilRead, dependencies=[Permission.require("manage", "Council")]
 )
-def update_council(council_id: int, data: CouncilUpdate, db: DB_dependency):
+def update_council(council_id: int, data: CouncilUpdate, db: DB_dependency, background_tasks: BackgroundTasks):
 
     council = db.query(Council_DB).filter_by(id=council_id).one_or_none()
     if council is None:
@@ -54,6 +54,8 @@ def update_council(council_id: int, data: CouncilUpdate, db: DB_dependency):
         setattr(council, var, value) if value is not None else None
 
     db.commit()
+    # Pushes the new name and description to Teknologappen
+    background_tasks.add_task(request_teknologappen_sync)
 
     return council
 

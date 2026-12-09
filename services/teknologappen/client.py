@@ -1,35 +1,38 @@
 """
 Thin client for the parts of the Teknologappen API the post sync needs.
-API docs: https://api.teknologappen.se/v0/docs
+API docs: https://api.teknologappen.se/v0/docs, source: https://github.com/lth-fed/backend
 """
 
 import time
-from typing import Any, NotRequired, TypedDict
+from typing import Any, TypedDict
 from urllib.parse import quote
 
 import httpx
 
 AUTH_URL = "https://api.auth.teknologappen.se/api/v0/api-key-get-access-token"
-API_URL = "https://api.teknologappen.se/v0"
+API_URL = "https://api.teknologappen.se"
 CALLBACK_URL_V1 = "https://api.teknologappen.se/v0/user/auth-callback/v1"
 
 # Refresh the token a bit before it actually expires
 TOKEN_MARGIN_SECONDS = 60
 
+# The message of the 403 Teknologappen answers when a new group's path is taken, also by a hidden group
+GROUP_EXISTS = "GRP_EXISTS"
+
 
 class TeknologappenGroup(TypedDict):
-    """`FatGroup` in the Teknologappen API"""
+    """`FatGroup` in the Teknologappen API. The group tree never includes hidden groups"""
 
     id: str
     path: str
     name: dict[str, str]
     description: dict[str, str]
-    limit_membership_visibility: bool
     propagate_member_visibility_access: bool
+    parent_members_can_join: bool
     deleted: bool
     logo_id: str
     logo_url: str
-    admin_ids: NotRequired[list[str]]
+    admin_ids: list[str] | None
 
 
 class TeknologappenPutGroup(TypedDict):
@@ -38,16 +41,18 @@ class TeknologappenPutGroup(TypedDict):
     path: str
     name: dict[str, str]
     description: dict[str, str]
-    limit_membership_visibility: bool
     propagate_member_visibility_access: bool
+    parent_members_can_join: bool
     logo_id: str
 
 
 class TeknologappenError(Exception):
-    def __init__(self, status_code: int | None, message: str):
+    def __init__(self, status_code: int | None, message: str, api_message: str | None = None):
         super().__init__(f"Teknologappen error {status_code}: {message}")
         self.status_code = status_code
         self.message = message
+        # The `message` field of Teknologappen's error body, e.g. GRP_EXISTS
+        self.api_message = api_message
 
 
 class TeknologappenClient:
@@ -86,7 +91,7 @@ class TeknologappenClient:
             raise TeknologappenError(res.status_code, "authentication response had no access token")
 
         self._token = token
-        self._token_expires_at = time.monotonic() + int(data.get("expires_in", 0)) - TOKEN_MARGIN_SECONDS
+        self._token_expires_at = time.monotonic() + int(data["expires_in"]) - TOKEN_MARGIN_SECONDS
         return token
 
     def _request(self, method: str, path: str, json: Any = None) -> Any:
@@ -99,11 +104,16 @@ class TeknologappenClient:
             raise TeknologappenError(None, f"could not reach Teknologappen ({method} {path}): {e}") from e
 
         if res.status_code >= 400:
+            api_message: str | None = None
             try:
-                message = res.json().get("message", res.text)
+                body: Any = res.json()
+                if isinstance(body, dict):
+                    message: Any = body.get("message")  # type: ignore[reportUnknownMemberType]
+                    if isinstance(message, str):
+                        api_message = message
             except ValueError:
-                message = res.text
-            raise TeknologappenError(res.status_code, f"{method} {path}: {message}")
+                pass
+            raise TeknologappenError(res.status_code, f"{method} {path}: {api_message or res.text}", api_message)
 
         if not res.content:
             return None
@@ -111,26 +121,30 @@ class TeknologappenClient:
 
     def get_me(self) -> dict[str, Any]:
         """The account the API key logs in as (`Me`)"""
-        return self._request("GET", "/user")
+        return self._request("GET", "/v1/user")
 
     def get_group_tree(self) -> list[TeknologappenGroup]:
-        return self._request("GET", "/groups/tree")
+        """Every visible group under the top groups we are a member of (e.g. all of `tlth`). Hidden groups are left out"""
+        return self._request("GET", "/v1/groups/tree")
 
     def put_group(self, group_id: str, group: TeknologappenPutGroup) -> None:
-        """Creates or fully replaces a group. The caller picks the id of new groups"""
-        self._request("PUT", f"/admin/groups/{group_id}", group)
+        """Creates or fully replaces a group. The caller picks the id of new groups.
+        Creating needs adminship in the parent and makes us admin of the new group.
+        Changing needs adminship in the group, and moving it also in the new parent"""
+        self._request("PUT", f"/v0/admin/groups/{group_id}", group)
 
     def add_group_admin(self, group_id: str, user_id: str) -> None:
-        """Requires adminship in the group's parent"""
-        self._request("POST", f"/admin/groups/{group_id}/admins", {"user_id": user_id})
+        """Requires adminship in the group or its parent"""
+        self._request("POST", f"/v0/admin/groups/{group_id}/admins", {"user_id": user_id})
 
     def get_group_members(self, group_id: str) -> list[str]:
-        """User ids of the group's direct members. Requires adminship in the group"""
-        members = self._request("GET", f"/admin/groups/{group_id}/members")
+        """User ids of the group's direct members, admins left out. Requires adminship in the group"""
+        members = self._request("GET", f"/v0/admin/groups/{group_id}/members")
         return [m["user_id"] for m in members]
 
     def add_group_member(self, group_id: str, member_id: str) -> None:
-        self._request("PUT", f"/admin/groups/{group_id}/members/{quote(member_id, safe='')}")
+        """Adds a member without an end date"""
+        self._request("PUT", f"/v0/admin/groups/{group_id}/members/{quote(member_id, safe='')}", {})
 
     def remove_group_member(self, group_id: str, member_id: str) -> None:
-        self._request("DELETE", f"/admin/groups/{group_id}/members/{quote(member_id, safe='')}")
+        self._request("DELETE", f"/v0/admin/groups/{group_id}/members/{quote(member_id, safe='')}")
