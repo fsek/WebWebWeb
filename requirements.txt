@@ -13,7 +13,7 @@ cffi==2.1.1
 charset-normalizer==3.5.2
 click==8.5.0
 cryptography==50.0.2
-dnspython==2.9.0
+dnspython==2.9.2
 email-validator==2.3.0
 fakeredis==2.40.0
 fastapi==0.146.0
