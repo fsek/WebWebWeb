@@ -13,7 +13,7 @@ from mailer.mail_core import send_mail_to_address
 CAFE_ADDRESS = "cafe@fsektionen.se"
 
 
-def cafe_mailer(booking: RoomBooking_DB, occurrences: int = 1) -> None:
+def cafe_mailer(booking: RoomBooking_DB, occurrences: list[RoomBooking_DB] | None = None) -> None:
 
     path = os.getcwd()
 
@@ -39,9 +39,18 @@ def cafe_mailer(booking: RoomBooking_DB, occurrences: int = 1) -> None:
 
     html = html.replace("{{ booking.description }}", python_html.escape(booking.description or "-", quote=True))
 
-    if occurrences > 1:
-        html = html.replace("{{ booking.recurring_sv }}", f" Bokningen är återkommande med {occurrences} tillfällen.")
-        html = html.replace("{{ booking.recurring_en }}", f" The booking is recurring with {occurrences} occurrences.")
+    if occurrences and len(occurrences) > 1:
+        dates = ", ".join(o.start_time.astimezone(stockholm_tz).strftime("%Y-%m-%d") for o in occurrences)
+        html = html.replace(
+            "{{ booking.recurring_sv }}",
+            f" Bokningen är återkommande med {len(occurrences)} tillfällen: {dates}."
+            " Varje tillfälle måste bekräftas separat.",
+        )
+        html = html.replace(
+            "{{ booking.recurring_en }}",
+            f" The booking is recurring with {len(occurrences)} occurrences: {dates}."
+            " Each occurrence must be confirmed separately.",
+        )
     else:
         html = html.replace("{{ booking.recurring_sv }}", "")
         html = html.replace("{{ booking.recurring_en }}", "")

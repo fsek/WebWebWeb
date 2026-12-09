@@ -80,7 +80,7 @@ def create_room_booking(
     db.flush()
 
     if room_booking.room == "Hilbert Cafe":
-        cafe_mailer.cafe_mailer(room_booking, len(booking_list))
+        cafe_mailer.cafe_mailer(room_booking, booking_list)
 
     db.commit()
 
