@@ -52,7 +52,7 @@ psycopg==3.3.6
 pwdlib==0.3.0
 pyasn1==0.6.5
 pyasn1-modules==0.4.2
-pycparser==3.11
+pycparser==3.12
 pydantic==2.14.1
 pydantic-core==2.50.1
 pydantic-extra-types==2.11.1
