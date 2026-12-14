@@ -10,7 +10,7 @@ from mailer.mail_constants import (
 )
 from mailer.mail_core import send_mail_to_address
 
-CAFE_ADDRESS = "cafe@fsektionen.se"
+CAFE_ADDRESS = "deg@fsektionen.se"
 
 
 def cafe_mailer(booking: RoomBooking_DB, occurrences: list[RoomBooking_DB] | None = None) -> None:
