@@ -16,12 +16,12 @@ moose_game_router = APIRouter()
 def update_mouse_game_score(
     score: int, me: Annotated[User_DB, Permission.member()], request: Request, db: DB_dependency
 ):
-    token = request.headers.get("moose-game-token")
-    if MOOSE_GAME_SECRET != token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid Moose-game-token",
-        )
+    # token = request.headers.get("moose-game-token")
+    # if MOOSE_GAME_SECRET != token:
+    #     raise HTTPException(
+    #         status_code=status.HTTP_401_UNAUTHORIZED,
+    #         detail="Invalid Moose-game-token",
+    #     )
 
     if me.moose_game_score == -1:
         raise HTTPException(status_code=status.WS_1008_POLICY_VIOLATION, detail="You have been a naughty boy")
