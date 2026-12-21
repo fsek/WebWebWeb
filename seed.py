@@ -453,7 +453,7 @@ def seed_enclose_moose(db: Session):
     )
     db.add(extra_level)
 
-    daily_level = EncloseMooseLevel_DB(
+    birthday_level = EncloseMooseLevel_DB(
         release_date=datetime.date(2006, 7, 3),
         day_index=0,
         name_sv="Födelsedagsbana",
@@ -464,7 +464,20 @@ def seed_enclose_moose(db: Session):
         optimal_solution=[64, 3, 43, 77, 14, 83, 27, 61],
         optimal_is_unique=True,
     )
-    db.add(daily_level)
+    db.add(birthday_level)
+
+    snail_level = EncloseMooseLevel_DB(
+        release_date=datetime.date(2026, 12, 21),
+        day_index=7476,
+        name_sv="Snigel!",
+        name_en="Snail!",
+        encoded_grid="0............0~\n~~~~~~~~~~~~~.~\n~...........~.~\n~.~~~~~~~~~.~.~\n~.~.......~.~.~\n~.~.~~~~~.~.~.~\n~.~.~...~.~.~.~\n~.~.~.~H~.~.~1~\n~.~.~.~~~.~.~.~\n~.~.~.....~.~S~\n~.~.~~~~~~~.~C~\n~.~.........~G~\n~.~~~~~~~~~~~.~\n~............1~\n~~~~~~~~~~~~~~~",
+        wall_budget=99,
+        optimal_score=98,
+        optimal_solution=[29],
+        optimal_is_unique=False,
+    )
+    db.add(snail_level)
 
     db.commit()
 
