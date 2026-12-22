@@ -19,6 +19,7 @@ from db_models.document_model import Document_DB
 from pydantic_extra_types.phone_numbers import PhoneNumber
 from db_models.sub_election_model import SubElection_DB
 from db_models.election_post_model import ElectionPost_DB
+from db_models.enclose_moose_level_model import EncloseMooseLevel_DB
 
 
 def seed_users(db: Session, app: FastAPI):
@@ -438,6 +439,49 @@ def seed_documents(db: Session):
     db.commit()
 
 
+def seed_enclose_moose(db: Session):
+    extra_level = EncloseMooseLevel_DB(
+        release_date=datetime.datetime.now(),
+        day_index=None,
+        name_sv="Testbana",
+        name_en="Level of test",
+        encoded_grid="~~~~~....~~~~\n..~......~...\n..~......~...\n..~......~~..\n..~......~...\n..~......~~~~\n......H......\n~~~~....~~~~~\n~.........~..\n~.........~..\n~~~~......~..\n...~......~..\n~~~~......~..",
+        wall_budget=4,
+        optimal_score=1,
+        optimal_solution=[71, 83, 85, 97],
+        optimal_is_unique=True,
+    )
+    db.add(extra_level)
+
+    birthday_level = EncloseMooseLevel_DB(
+        release_date=datetime.date(2006, 7, 3),
+        day_index=0,
+        name_sv="Födelsedagsbana",
+        name_en="Birthday level",
+        encoded_grid=".........\n..~.~....\n.~....~~.\n...~..~..\n~........\n.~..~..~.\n.~.......\n....H.~.~\n~.~......\n....~...~\n~..~....~\n...G.~...\n.~.~..~.~\n.........",
+        wall_budget=8,
+        optimal_score=31,
+        optimal_solution=[64, 3, 43, 77, 14, 83, 27, 61],
+        optimal_is_unique=True,
+    )
+    db.add(birthday_level)
+
+    snail_level = EncloseMooseLevel_DB(
+        release_date=datetime.date(2026, 12, 21),
+        day_index=7476,
+        name_sv="Snigel!",
+        name_en="Snail!",
+        encoded_grid="0............0~\n~~~~~~~~~~~~~.~\n~...........~.~\n~.~~~~~~~~~.~.~\n~.~.......~.~.~\n~.~.~~~~~.~.~.~\n~.~.~...~.~.~.~\n~.~.~.~H~.~.~1~\n~.~.~.~~~.~.~.~\n~.~.~.....~.~S~\n~.~.~~~~~~~.~C~\n~.~.........~G~\n~.~~~~~~~~~~~.~\n~............1~\n~~~~~~~~~~~~~~~",
+        wall_budget=99,
+        optimal_score=98,
+        optimal_solution=[28],
+        optimal_is_unique=False,
+    )
+    db.add(snail_level)
+
+    db.commit()
+
+
 def seed_if_empty(app: FastAPI, db: Session):
     # If there's no user, assumed DB is empty and seed it.
     if db.query(User_DB).count() > 0:
@@ -468,5 +512,7 @@ def seed_if_empty(app: FastAPI, db: Session):
     seed_election(db)
 
     seed_documents(db)
+
+    seed_enclose_moose(db)
 
     print("Done seeding!")

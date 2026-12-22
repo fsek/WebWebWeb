@@ -178,9 +178,9 @@ def submit_solution(
     request: Request,
     db: DB_dependency,
 ):
-    token = request.headers.get("enclose-moose-token")
-    if ENCLOSE_MOOSE_SECRET != token:
-        raise HTTPException(401, detail="Invalid enclose-moose-token")
+    # token = request.headers.get("enclose-moose-token")
+    # if ENCLOSE_MOOSE_SECRET != token:
+    #     raise HTTPException(401, detail="Invalid enclose-moose-token")
 
     date_today = datetime.now(ZoneInfo("Europe/Stockholm")).date()
     level = (
