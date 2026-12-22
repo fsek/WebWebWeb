@@ -474,7 +474,7 @@ def seed_enclose_moose(db: Session):
         encoded_grid="0............0~\n~~~~~~~~~~~~~.~\n~...........~.~\n~.~~~~~~~~~.~.~\n~.~.......~.~.~\n~.~.~~~~~.~.~.~\n~.~.~...~.~.~.~\n~.~.~.~H~.~.~1~\n~.~.~.~~~.~.~.~\n~.~.~.....~.~S~\n~.~.~~~~~~~.~C~\n~.~.........~G~\n~.~~~~~~~~~~~.~\n~............1~\n~~~~~~~~~~~~~~~",
         wall_budget=99,
         optimal_score=98,
-        optimal_solution=[29],
+        optimal_solution=[28],
         optimal_is_unique=False,
     )
     db.add(snail_level)
