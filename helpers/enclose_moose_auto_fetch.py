@@ -19,7 +19,7 @@ BUFFER_SIZE = (
     0  # How many days behind we are from enclose.horse (can be 0 because we can access tommorow's enclose.horse level)
 )
 DAY_INDEX_OFFSET = (
-    238  # The offset between our day_index and the one on enclose.horse (this kind of depends on BUFFER_SIZE)
+    238 - BUFFER_SIZE  # The offset between our day_index and the one on enclose.horse
 )
 FETCH_HOUR = 12  # At what hour of the day this runs (doesn't really matter!)
 
