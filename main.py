@@ -11,7 +11,7 @@ from user.permission import Permission
 import os
 from fastapi.openapi.utils import get_openapi
 import redis.asyncio as redis
-from helpers.enclose_moose_daily import run_auto_fetch
+from helpers.enclose_moose_auto_fetch import run_auto_fetch
 
 
 def generate_unique_id(route: APIRoute):
