@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.concurrency import asynccontextmanager
 from fastapi.routing import APIRoute
 from fastapi.middleware.cors import CORSMiddleware
+import asyncio
 import database
 from database import init_db, session_factory
 from seed import seed_if_empty
@@ -10,6 +11,7 @@ from user.permission import Permission
 import os
 from fastapi.openapi.utils import get_openapi
 import redis.asyncio as redis
+from helpers.enclose_moose_daily import run_auto_fetch
 
 
 def generate_unique_id(route: APIRoute):
@@ -35,6 +37,11 @@ async def lifespan(app: FastAPI):
             seed_if_empty(app, db)
     elif os.getenv("ENVIRONMENT") == "testing":
         init_db()
+    elif os.getenv("ENVIRONMENT") == "production":
+        fetch_task = asyncio.create_task(
+            run_auto_fetch(),
+            name="enclose-moose-auto-fetch",
+        )
 
     yield
     # after yield comes shutdown logic
@@ -42,6 +49,9 @@ async def lifespan(app: FastAPI):
         if database.redis_client:
             await database.redis_client.close()
             database.redis_client = None
+
+    if os.getenv("ENVIRONMENT") == "production":
+        fetch_task.cancel()
 
 
 # No Swagger/OpenAPI page for production
