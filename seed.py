@@ -441,10 +441,10 @@ def seed_documents(db: Session):
 
 def seed_enclose_moose(db: Session):
     extra_level = EncloseMooseLevel_DB(
-        release_date=datetime.datetime.now(),
-        day_index=None,
-        name_sv="Testbana",
-        name_en="Level of test",
+        release_date=datetime.datetime.now() + datetime.timedelta(days=365),
+        day_index=6122,
+        name_sv="Framtida bana",
+        name_en="Future level",
         encoded_grid="~~~~~....~~~~\n..~......~...\n..~......~...\n..~......~~..\n..~......~...\n..~......~~~~\n......H......\n~~~~....~~~~~\n~.........~..\n~.........~..\n~~~~......~..\n...~......~..\n~~~~......~..",
         wall_budget=4,
         optimal_score=1,
@@ -468,7 +468,7 @@ def seed_enclose_moose(db: Session):
 
     snail_level = EncloseMooseLevel_DB(
         release_date=datetime.date(2026, 12, 21),
-        day_index=7476,
+        day_index=None,
         name_sv="Snigel!",
         name_en="Snail!",
         encoded_grid="0............0~\n~~~~~~~~~~~~~.~\n~...........~.~\n~.~~~~~~~~~.~.~\n~.~.......~.~.~\n~.~.~~~~~.~.~.~\n~.~.~...~.~.~.~\n~.~.~.~H~.~.~1~\n~.~.~.~~~.~.~.~\n~.~.~.....~.~S~\n~.~.~~~~~~~.~C~\n~.~.........~G~\n~.~~~~~~~~~~~.~\n~............1~\n~~~~~~~~~~~~~~~",
