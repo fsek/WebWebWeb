@@ -152,3 +152,66 @@ async def run_auto_fetch():
                 remaining.append(day)
 
         failed_dates = remaining
+
+
+"""
+Here is some stuff I learned about enclose.horse (because I don't know where else to put it)
+
+In the console, you can use:
+    - __LEVEL__ for the info on a published level.
+    - history.state when editing a level (you might need to place a wall and remove it for it to work).
+
+You can also stop the debugger in an appropriate place (for example before x.loadFromMap is called). Doing this you can both import and export an encoded grid by
+    import: x.loadFromMap(encoded_grid, budget)
+    export: x.exportMap()
+and also set the walls by
+    x.setWallIndices(walls, true)
+and probably other useful stuff!
+"""
+
+""" I leave here a different auto-fetcher that scrapes instead
+import time
+import requests
+import datetime
+from selenium import webdriver
+
+# Grab this token by making a request manually and then copying this from the headers (in the network tab of DevTools)
+auth_token = "bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMDIiLCJhdWQiOlsiZmFzdGFwaS11c2VyczphdXRoIl0sImV4cCI6MTc5NzQ1MTkyOH0.QR7nsCSzh6d1rOTGpcoV5TZIoo7uiwXdY-K0oN1kLPE"
+
+# Start values.
+horse_date = datetime.date(2026, 12, 5)
+moose_date = datetime.date(2027, 1, 7)
+day_index = 136
+
+driver = webdriver.Chrome()
+headers = {
+    "Authorization": auth_token
+}
+for i in range(30):
+    driver.get(f"https://enclose.horse/play/{horse_date}")
+    time.sleep(1)
+    name = driver.execute_script("return window.__LEVEL__.name")
+    map = driver.execute_script("return window.__LEVEL__.map")
+    budget = driver.execute_script("return window.__LEVEL__.budget")
+
+    body = {
+        "release_date": f"{moose_date}",
+        "day_index": day_index,
+        "name_en": name,
+        "name_sv": name,
+        "encoded_grid": map,
+        "wall_budget": budget
+    }
+
+    result = requests.post("https://backend.fsektionen.se/enclose-moose/admin/levels", json=body, headers=headers)
+    if (result.status_code != 200):
+        print(result)
+        print(result.content)
+        break
+
+    print(f"Created level {name}!")
+
+    horse_date = horse_date + datetime.timedelta(1)
+    moose_date = moose_date + datetime.timedelta(1)
+    day_index += 1
+"""
